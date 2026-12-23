@@ -8,12 +8,12 @@
 <meta name="theme-color" content="#06131F">
 <title>GALA · ¿va este video?</title>
 <style>
-  /* GALA v2.44 · Aprobar el video propuesto para la ficha de un hotel.
+  /* GALA v2.44 · Mirar el video propuesto para la ficha de un hotel.
      Llega desde el aviso del celular (botón "Ver video"). Los datos vienen
      después del '#', que el navegador nunca manda a GitHub:
-       aprobar.html#c=<canal>&v=<ID de YouTube>&h=<hotel>&s=<slug>
-     La respuesta se publica en el canal secreto del escuchador de la PC
-     (ntfy), que la aplica: va a VIDEO ACTUAL y la ficha se rehace sola. */
+       aprobar.html#v=<ID de YouTube>&h=<hotel>
+     fix 2026-12-23: acá solo se mira. Se contesta desde el aviso, porque
+     ntfy.sh rechaza lo que se publica desde otro sitio web. */
   :root{
     --card:#0A356A; --card-2:#082B57; --line:rgba(255,255,255,.08);
     --celeste:#7CC4F7; --blanco:#EAF2F9; --blanco-2:#C6D4E2; --tenue:#83A0C6;
@@ -86,30 +86,10 @@
       Abrir en YouTube
     </a>
 
-    <section class="card" id="decidir">
-      <p class="pregunta">Miralo entero. <strong>¿Va en la ficha de este hotel?</strong></p>
-      <button class="btn usar" id="btnUsar" type="button">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
-        Usar en la ficha
-      </button>
-      <button class="btn no" id="btnNo" type="button">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
-        No usar
-      </button>
-      <div class="error" id="error"></div>
+    <section class="card">
+      <p class="pregunta" style="margin-bottom:0">Miralo entero. <strong>Después volvé al aviso del celular</strong> y tocá «Usar en la ficha» o «No usar».</p>
     </section>
 
-    <section class="card oculto" id="hecho">
-      <div class="estado" id="estado">
-        <div class="icono" id="estadoIcono"></div>
-        <div>
-          <h2 id="estadoTitulo"></h2>
-          <p id="estadoTexto"></p>
-        </div>
-      </div>
-    </section>
-
-    <p class="pie">La respuesta llega sola a la PC de GALA. Podés cerrar esta página.</p>
   </div>
 
   <p class="falta oculto" id="falta">Este link está incompleto.<br>Abrilo de nuevo desde el aviso del celular.</p>
@@ -117,17 +97,13 @@
 
 <script>
 (function () {
-  var ICONO_OK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
-  var ICONO_NO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>';
 
   var q = new URLSearchParams(location.hash.replace(/^#/, ''));
-  var canal = (q.get('c') || '').replace(/[^\w-]/g, '');
   var id = (q.get('v') || '').replace(/[^\w-]/g, '').slice(0, 20);
   var hotel = (q.get('h') || '').slice(0, 120);
-  var slug = (q.get('s') || '').replace(/[^\w-]/g, '').slice(0, 120);
   var $ = function (x) { return document.getElementById(x); };
 
-  if (!canal || !id) { $('falta').classList.remove('oculto'); return; }
+  if (!id) { $('falta').classList.remove('oculto'); return; }
   $('contenido').classList.remove('oculto');
   $('hotel').textContent = hotel || 'Hotel';
   document.title = 'GALA · ¿va este video? · ' + (hotel || id);
@@ -141,47 +117,6 @@
   f.setAttribute('title', 'Video propuesto');
   $('video').appendChild(f);
 
-  // La última respuesta de este video en este celular (si el navegador la guarda).
-  var CLAVE = 'gala-aprobar-' + id;
-  function leerGuardada() { try { return localStorage.getItem(CLAVE) || ''; } catch (e) { return ''; } }
-  function guardar(r) { try { localStorage.setItem(CLAVE, r); } catch (e) {} }
-
-  function mostrar(r) {
-    var usar = r === 'si';
-    $('decidir').classList.add('oculto');
-    $('hecho').classList.remove('oculto');
-    $('estado').className = 'estado ' + (usar ? 'ok' : 'nova');
-    $('estadoIcono').innerHTML = usar ? ICONO_OK : ICONO_NO;
-    $('estadoTitulo').textContent = usar ? 'Listo: va en la ficha' : 'Listo: no va';
-    $('estadoTexto').textContent = usar
-      ? 'GALA lo pone en VIDEO ACTUAL y rehace las fichas del hotel en el mismo link.'
-      : 'Queda anotado como rechazado. Si hay otra opción, te llega otro aviso.';
-  }
-
-  function enviar(r, boton, cajaError) {
-    var botones = document.querySelectorAll('.btn');
-    botones.forEach(function (b) { b.disabled = true; });
-    cajaError.style.display = 'none';
-    var cuerpo = JSON.stringify({ 'gala-video': r, slug: slug, hotel: hotel, link: link });
-    fetch('https://ntfy.sh/' + canal, { method: 'POST', body: cuerpo })
-      .then(function (resp) {
-        if (!resp.ok) throw new Error('ntfy respondió ' + resp.status);
-        guardar(r);
-        mostrar(r);
-      })
-      .catch(function (e) {
-        cajaError.textContent = 'No se pudo mandar la respuesta (' + e.message +
-          '). Revisá la conexión y probá de nuevo.';
-        cajaError.style.display = 'block';
-      })
-      .finally(function () { botones.forEach(function (b) { b.disabled = false; }); });
-  }
-
-  $('btnUsar').addEventListener('click', function () { enviar('si', this, $('error')); });
-  $('btnNo').addEventListener('click', function () { enviar('no', this, $('error')); });
-
-  var previa = leerGuardada();
-  if (previa === 'si' || previa === 'no') mostrar(previa);
 })();
 </script>
 </body>
